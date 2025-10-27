@@ -1,0 +1,100 @@
+name: Turtle_Derain1003_04_stage2
+model_type: VideoRestorationModel
+scale: 1
+num_gpu: 2
+manual_seed: 10
+
+# === 数据 ===
+n_sequence: 5
+dir_data: ['/mnt/sda/lxy/Turtle01/datasets/VideoDrop/train/']
+n_colors: 3
+rgb_range: 1
+no_augment: false
+
+# === 模型（conv3d HQS）===
+model: hqs_conv3d_arch
+stage: 2                # <- 模型内部的阶段（给 arch 用）
+K: 8
+spa_dim: 64
+spa_depth: 6
+data_dim: 64
+data_depth: 4
+tem_dim: 64
+tem_depth: 6
+
+loss_type: 1*L1
+patch_size: 128
+size_must_mode: 4
+type: deraining
+
+datasets:
+  train:
+    name: VRDS-train
+    filename_tmpl: '{}'
+    io_backend: { type: lmdb }
+    gt_size: 128
+    use_flip: false
+    use_rot: false
+    use_shuffle: true
+    num_worker_per_gpu: 8
+    batch_size_per_gpu: 6
+    dataset_enlarge_ratio: 1
+    prefetch_mode: ~
+
+  val:
+    name: VideoDrop-test
+    dir_data: ['/mnt/sda/lxy/Turtle01/datasets/VideoDrop/test']
+
+path:
+  root: /mnt/sda/lxy/Turtle01
+  experiments_root: /mnt/sda/lxy/Turtle01/experiments/Turtle_Derain1003_04_stage2
+  models: /mnt/sda/lxy/Turtle01/experiments/Turtle_Derain1003_04_stage2/models
+  training_states: /mnt/sda/lxy/Turtle01/experiments/Turtle_Derain1003_04_stage2/training_states
+  log: /mnt/sda/lxy/Turtle01/experiments/Turtle_Derain1003_04_stage2
+  visualization: /mnt/sda/lxy/Turtle01/experiments/Turtle_Derain1003_04_stage2/visualization
+  pretrain_network_g: ~
+  strict_load_g: true
+  resume_state: ~     # <- Stage-1 必须置空，避免加载旧 optimizer state
+
+
+
+train:
+  stage: 2             # <- 关键：wrapper 会读这个来冻结 temporal 分支
+  optim_g:
+    type: AdamW
+    lr: !!float 4e-4
+    weight_decay: 0
+    betas: [0.9, 0.99]
+    capturable: true
+  scheduler:
+    type: TrueCosineAnnealingLR
+    T_max: 60000
+    eta_min: !!float 1e-7
+  total_iter: 60000
+  warmup_iter: -1
+  pixel_opt:
+    type: L1Loss
+    loss_weight: 1
+    reduction: mean
+
+val:
+  val_freq: 5000
+  save_img: true
+  grids: true
+  crop_size: 128
+  max_minibatch: 2
+  metrics:
+    psnr:
+      type: calculate_psnr
+      crop_border: 0
+      test_y_channel: false
+
+logger:
+  print_freq: 100
+  save_checkpoint_freq: !!float 500
+  use_tb_logger: true
+  wandb: { project: ~, resume_id: ~ }
+
+dist_params:
+  backend: nccl
+  port: 29500
